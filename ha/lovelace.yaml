@@ -1,0 +1,93 @@
+# ============================================================
+#  电量计 Lovelace 卡片示例
+#  编辑仪表盘 → 添加卡片 → 手动（YAML）→ 粘贴
+#  实体 id 按 ha/pzem_ha.yaml 顶部说明改名后即可直接使用。
+# ============================================================
+
+type: vertical-stack
+cards:
+  # ---------- 实时功率仪表 ----------
+  - type: gauge
+    entity: sensor.pzem_power
+    name: 实时功率
+    min: 0
+    max: 8000
+    needle: true
+    severity:
+      green: 0
+      yellow: 4000
+      red: 7000
+
+  # ---------- 各项读数 ----------
+  - type: entities
+    title: 电参数
+    state_color: true
+    entities:
+      - entity: sensor.pzem_voltage
+        name: 电压
+      - entity: sensor.pzem_current
+        name: 电流
+      - entity: sensor.pzem_pf
+        name: 功率因数
+      - entity: sensor.pzem_freq
+        name: 电网频率
+      - entity: sensor.pzem_energy
+        name: 累计电量
+      - entity: sensor.pzem_today
+        name: 今日用电
+      - entity: sensor.pzem_cost
+        name: 今日电费
+      - entity: sensor.pzem_mkwh
+        name: 本月用电
+      - entity: sensor.pzem_mcost
+        name: 本月电费（阶梯）
+      - entity: sensor.pzem_tier
+        name: 当前电价档位
+      - entity: sensor.pzem_rate
+        name: 当前单价
+      - entity: sensor.pzem_pmax
+        name: 今日最大功率
+      - entity: sensor.pzem_online
+        name: 设备在线
+
+  # ---------- 近 24 小时功率统计（HA 自带卡片，无需 HACS） ----------
+  - type: statistics-graph
+    title: 近 24 小时功率
+    entities:
+      - sensor.pzem_power
+    days_to_show: 1
+    stat_types:
+      - mean
+      - max
+    chart_type: line
+    hide_legend: false
+
+  # ---------- 直接嵌入设备自己的网页（含 1 年历史、CSV 导出） ----------
+  - type: iframe
+    url: http://pzem-c3.local
+    aspect_ratio: 68%
+
+
+# ============================================================
+#  桌面端「三栏」写法（可选，替换上面的 vertical-stack）
+# ============================================================
+# type: grid
+# columns: 3
+# square: false
+# cards:
+#   - type: gauge
+#     entity: sensor.pzem_power
+#     name: 实时功率
+#     min: 0
+#     max: 8000
+#     needle: true
+#     grid_options: {columns: 1, rows: 2}
+#   - type: entities
+#     entities: [sensor.pzem_voltage, sensor.pzem_current, sensor.pzem_pf]
+#   - type: entities
+#     entities: [sensor.pzem_today, sensor.pzem_cost, sensor.pzem_energy]
+#   - type: statistics-graph
+#     entities: [sensor.pzem_power]
+#     days_to_show: 1
+#     stat_types: [mean]
+#     grid_options: {columns: 3, rows: 2}

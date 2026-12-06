@@ -1,0 +1,20 @@
+# arduino-cli / Arduino IDE 编译产物
+.build/
+build/
+*.bin
+*.elf
+*.map
+*.hex
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# 本地临时文件
+*.log
+_c*.js
+_*.png
+__pycache__/

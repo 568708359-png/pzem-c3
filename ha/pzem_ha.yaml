@@ -1,0 +1,189 @@
+# ============================================================
+#  PZEM-004T 电量计 → Home Assistant 配置
+#  不需要 MQTT：设备每秒把状态 POST 到 HA，这里只是把
+#  sensor.pzem_c3 的属性拆成一个个正常实体。
+#  把下面内容合并进 configuration.yaml（或拆成单独文件用
+#  !include 引入），然后重启 HA。
+#
+#  ⚠ 中文名会自动生成拼音 entity_id（如 电压 → sensor.dian_ya）。
+#    重启后在「设置 → 设备与服务 → 实体」把它们逐个改成下面列出的
+#    英文 id，Lovelace 卡片示例就是按这套 id 写的：
+#      sensor.pzem_voltage / pzem_current / pzem_power / pzem_pf
+#      sensor.pzem_freq / pzem_energy / pzem_today / pzem_cost
+#      sensor.pzem_mkwh / pzem_mcost / pzem_tier / pzem_rate / pzem_pmax
+# ============================================================
+
+# ---------- 1. 把推送来的属性拆成实体 ----------
+template:
+  - sensor:
+      - name: "电压"
+        unique_id: pzem_voltage
+        unit_of_measurement: "V"
+        device_class: voltage
+        state_class: measurement
+        icon: mdi:flash
+        state: "{{ state_attr('sensor.pzem_c3', 'voltage') }}"
+
+      - name: "电流"
+        unique_id: pzem_current
+        unit_of_measurement: "A"
+        device_class: current
+        state_class: measurement
+        icon: mdi:current-ac
+        state: "{{ state_attr('sensor.pzem_c3', 'current') }}"
+
+      - name: "功率"
+        unique_id: pzem_power
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+        icon: mdi:lightning-bolt
+        state: "{{ state_attr('sensor.pzem_c3', 'power') }}"
+
+      - name: "功率因数"
+        unique_id: pzem_pf
+        device_class: power_factor
+        state_class: measurement
+        icon: mdi:sine-wave
+        state: "{{ state_attr('sensor.pzem_c3', 'power_factor') }}"
+
+      - name: "电网频率"
+        unique_id: pzem_freq
+        unit_of_measurement: "Hz"
+        device_class: frequency
+        state_class: measurement
+        icon: mdi:sine-wave
+        state: "{{ state_attr('sensor.pzem_c3', 'frequency') }}"
+
+      # 累计电量：给能源面板用，必须是 total_increasing
+      - name: "累计电量"
+        unique_id: pzem_energy
+        unit_of_measurement: "kWh"
+        device_class: energy
+        state_class: total_increasing
+        icon: mdi:counter
+        state: "{{ state_attr('sensor.pzem_c3', 'energy_kwh') }}"
+
+      # 今日用电：每天 0 点归零，HA 会自动识别为新一轮计数
+      - name: "今日用电"
+        unique_id: pzem_today
+        unit_of_measurement: "kWh"
+        device_class: energy
+        state_class: total_increasing
+        icon: mdi:calendar-today
+        state: "{{ state_attr('sensor.pzem_c3', 'today_kwh') }}"
+
+      - name: "今日电费"
+        unique_id: pzem_cost
+        unit_of_measurement: "元"
+        device_class: monetary
+        state_class: total
+        icon: mdi:currency-cny
+        state: "{{ state_attr('sensor.pzem_c3', 'today_cost') }}"
+
+      # 本月用电：每月 1 日 0 点归零，阶梯档位同步重算
+      - name: "本月用电"
+        unique_id: pzem_mkwh
+        unit_of_measurement: "kWh"
+        device_class: energy
+        state_class: total_increasing
+        icon: mdi:calendar-month
+        state: "{{ state_attr('sensor.pzem_c3', 'month_kwh') }}"
+
+      - name: "本月电费"
+        unique_id: pzem_mcost
+        unit_of_measurement: "元"
+        device_class: monetary
+        state_class: total
+        icon: mdi:cash-multiple
+        state: "{{ state_attr('sensor.pzem_c3', 'month_cost') }}"
+
+      - name: "当前电价档位"
+        unique_id: pzem_tier
+        icon: mdi:stairs
+        state: "{{ state_attr('sensor.pzem_c3', 'tier') }}"
+
+      - name: "当前电价"
+        unique_id: pzem_rate
+        unit_of_measurement: "元/kWh"
+        icon: mdi:tag-text
+        state: "{{ state_attr('sensor.pzem_c3', 'rate') }}"
+
+      - name: "今日最大功率"
+        unique_id: pzem_pmax
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+        icon: mdi:chart-bell-curve
+        state: "{{ state_attr('sensor.pzem_c3', 'max_power') }}"
+
+      # 设备是否在线（1 分钟没收到推送就判离线）
+      - name: "电量计在线"
+        unique_id: pzem_online
+        state: >
+          {{ (as_timestamp(now()) - as_timestamp(states.sensor.pzem_c3.last_updated))
+             < 60 }}
+
+# ---------- 2. 日 / 月 / 年用电量（可选，能源面板已自带） ----------
+utility_meter:
+  pzem_daily:
+    source: sensor.pzem_energy
+    cycle: daily
+  pzem_monthly:
+    source: sensor.pzem_energy
+    cycle: monthly
+  pzem_yearly:
+    source: sensor.pzem_energy
+    cycle: yearly
+
+# ---------- 3. 电价（改了电价这里也改，和网页里的保持一致） ----------
+input_number:
+  electricity_price:
+    name: 电价
+    min: 0
+    max: 10
+    step: 0.001
+    unit_of_measurement: "元/kWh"
+    initial: 0.558
+    icon: mdi:currency-cny
+
+# ---------- 4. 记录器减负（强烈建议） ----------
+# 设备每秒推送一次，如果把每个秒级实体都写进数据库，SQLite 一天要多
+# 8 万行。下面只保留电量相关，历史曲线看设备自带网页即可。
+# 想保留功率曲线就把 sensor.pzem_power 从 exclude 里删掉。
+recorder:
+  exclude:
+    entities:
+      - sensor.pzem_c3          # 原始推送容器（属性每秒都变）
+      - sensor.pzem_voltage
+      - sensor.pzem_current
+      - sensor.pzem_power
+      - sensor.pzem_pf
+      - sensor.pzem_freq
+      - sensor.pzem_pmax
+
+
+# ============================================================
+#  备用方案：如果不想建长期令牌，让 HA 主动来拉（HA_MODE=2）
+#  把上面 template 里的 state_attr 换成 rest 实体即可。
+# ============================================================
+# rest:
+#   - resource: http://192.168.1.86/api/live
+#     scan_interval: 2
+#     sensor:
+#       - name: "PZEM 功率"
+#         unique_id: pzem_power_rest
+#         value_template: "{{ value_json.p }}"
+#         unit_of_measurement: "W"
+#         device_class: power
+#         state_class: measurement
+#       - name: "PZEM 电压"
+#         value_template: "{{ value_json.v }}"
+#         unit_of_measurement: "V"
+#         device_class: voltage
+#         state_class: measurement
+#       - name: "PZEM 累计电量"
+#         value_template: "{{ value_json.e }}"
+#         unit_of_measurement: "kWh"
+#         device_class: energy
+#         state_class: total_increasing

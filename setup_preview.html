@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0e13">
+<title>设置 · 电量计</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#0b0e13;--card:#151a22;--card2:#1c2330;--line:#232c38;
+  --txt:#e7edf5;--dim:#8a94a6;--acc:#f5a524;--ok:#34d399;--bad:#f87171}
+html,body{background:var(--bg);color:var(--txt)}
+body{font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  padding:16px;max-width:640px;margin:0 auto;-webkit-font-smoothing:antialiased}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.brand{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:500}
+.back{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;
+  border-radius:9px;border:1px solid var(--line);background:var(--card2);color:var(--dim);
+  text-decoration:none;font-size:15px;transition:.15s}
+.back:hover{color:var(--acc)}
+.meta{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.ttl{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;
+  color:var(--dim);margin-bottom:10px}
+.frow{display:flex;align-items:center;gap:10px;margin-top:9px}
+.frow label{flex:0 0 62px;font-size:12px;color:var(--dim)}
+.fi{flex:1;min-width:0;background:var(--card2);border:1px solid var(--line);color:var(--txt);
+  border-radius:9px;padding:8px 10px;font-family:inherit;font-size:12.5px;outline:none;transition:.15s}
+.fi:focus{border-color:var(--acc)}
+.fi::placeholder{color:#5a6474}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;padding-top:14px;
+  border-top:1px solid var(--line)}
+.hint{font-size:11.5px;color:var(--dim)}
+.spacer{flex:1}
+.kv{display:flex;justify-content:space-between;align-items:center;padding:6px 0;font-size:12.5px;color:var(--dim)}
+.kv b{color:var(--txt);font-weight:500;font-variant-numeric:tabular-nums}
+.chk{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--dim);cursor:pointer}
+.chk input{accent-color:var(--acc);width:15px;height:15px;cursor:pointer}
+button{font-family:inherit;font-size:12.5px;padding:7px 14px;border-radius:9px;cursor:pointer;
+  border:1px solid var(--line);background:var(--card2);color:var(--txt);transition:.15s}
+button:hover{border-color:#33404f}
+button.pri{background:var(--acc);border-color:var(--acc);color:#1a1206;font-weight:500}
+button.danger{color:var(--bad)}
+.foot{color:var(--dim);font-size:11.5px;text-align:center;margin:16px 0 6px}
+#toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);background:#222c3a;
+  color:var(--txt);font-size:13px;padding:9px 18px;border-radius:10px;border:1px solid var(--line);
+  opacity:0;pointer-events:none;transition:.25s}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<script>
+(function(){
+  var RANGES = {
+    '1h':[3600,60,'W'], '6h':[21600,60,'W'], '24h':[86400,120,'W'],
+    '48h':[172800,300,'W'], '7d':[604800,3600,'kWh'],
+    '30d':[2592000,10800,'kWh'], '60d':[5184000,21600,'kWh'], '1y':[31536000,86400,'kWh']
+  };
+  var E0 = 1283405;
+  var APMODE = location.hash === '#ap';
+  function now(){ return Math.floor(Date.now()/1000); }
+  function pwr(ts){
+    var h = (ts % 86400) / 3600;
+    var shape = 260 + 620*Math.exp(-Math.pow((h-19.2)/2.6,2)) + 380*Math.exp(-Math.pow((h-8.0)/2.2,2)) + 90;
+    var wob = 120*Math.sin(ts/53) + 70*Math.sin(ts/11.7);
+    return Math.max(0, shape + wob);
+  }
+  function live(){
+    var t = now();
+    var p = pwr(t) + Math.random()*30;
+    var ewh = E0 + (t % 86400) * 0.42;
+    var mkwh = 168.4 + (t % 3600) * 0.00012;
+    return {
+      v: 232.4 + Math.sin(t/30)*1.8 + Math.random()*0.4,
+      a: p/232, p: p, pf: 0.97 + Math.random()*0.02,
+      f: 50 + Math.random()*0.06, e: ewh/1000,
+      today: (t % 86400) * 0.42 / 1000,
+      cost: (t % 86400) * 0.42 / 1000 * 0.5889,
+      mkwh: mkwh, mcost: mkwh * 0.5889,
+      tier: mkwh <= 260 ? 1 : (mkwh <= 600 ? 2 : 3),
+      t1: 260, t2: 600, summer: 1, rate: 0.5889, extra: 0,
+      pmax: 1984, ok: true, alarm: false,
+      rssi: -58, up: 86420, heap: 121344,
+      n: 43210, err: 0, ip: '192.168.1.86', fs: 78, pok: 43210, perr: 0, mode: 0,
+      ap: APMODE ? 1 : 0, ssid: APMODE ? 'PZEM-C3-Setup' : 'MyHome'
+    };
+  }
+  function hist(r){
+    var cfg = RANGES[r] || RANGES['24h'];
+    var span = cfg[0], step = cfg[1], u = cfg[2];
+    var t1 = now(); var t0 = Math.floor((t1-span)/step)*step;
+    var n = Math.floor((t1-t0)/step)+1; if(n>720) n=720;
+    var v = [];
+    for(var i=0;i<n;i++){
+      var ts = t0 + i*step;
+      if(u==='W') v.push(Math.round(pwr(ts)*10)/10);
+      else v.push(Math.round(pwr(ts)*step/3600/1000*100)/100);
+    }
+    return {r:r, u:u, step:step, t0:t0, v:v};
+  }
+  window.fetch = function(url){
+    var body;
+    var u = String(url);
+    if(u.indexOf('/api/history') === 0){
+      body = hist((u.split('r=')[1] || '24h'));
+    } else if(u.indexOf('/api/config') === 0){
+      body = {ok:1, fw:'1.2.2', dev:'pzem-c3', addr:1, extra:0, summer:1, t1:260, t2:600,
+              fsUsed:79872, fsTotal:1048576};
+    } else if(u.indexOf('/api/wifi') === 0){
+      body = {ap:APMODE?1:0, ssid:APMODE?'PZEM-C3-Setup':'MyHome',
+              saved:'MyHome', ip:APMODE?'192.168.4.1':'192.168.1.86',
+              rssi:APMODE?0:-58, host:'pzem-c3'};
+    } else if(u.indexOf('/api/ha') === 0){
+      body = {host:'192.168.1.10', port:8123, entity:'sensor.pzem_c3',
+              hasToken:1, mode:0, ok:43210, err:0};
+    } else {
+      body = live();
+    }
+    return new Promise(function(res){
+      setTimeout(function(){ res({ok:true, json:function(){ return body; }}); }, 30);
+    });
+  };
+  window.confirm = function(){ return true; };
+})();
+</script>
+<header>
+  <div class="brand"><a class="back" href="/" aria-label="返回">&larr;</a><span>设置</span></div>
+  <div class="meta" id="meta">--</div>
+</header>
+
+<div class="card">
+  <div class="ttl"><span>WiFi</span><span id="wstate">--</span></div>
+  <div class="frow"><label>名称</label><input class="fi" id="w_ssid" placeholder="家里 WiFi 的名称"></div>
+  <div class="frow"><label>密码</label><input class="fi" id="w_pass" type="password" placeholder="留空则保持原密码"></div>
+  <div class="row">
+    <span class="hint" id="winfo">保存后设备会重启并重新连接</span>
+    <span class="spacer"></span>
+    <button class="pri" id="savewifi">保存并重启</button>
+  </div>
+</div>
+
+<div class="card" style="margin-top:12px">
+  <div class="ttl"><span>Home Assistant</span><span id="hastate">--</span></div>
+  <div class="frow"><label>地址</label><input class="fi" id="ha_host" placeholder="192.168.1.10，留空则不推送"></div>
+  <div class="frow"><label>端口</label><input class="fi" id="ha_port" placeholder="8123"></div>
+  <div class="frow"><label>令牌</label><input class="fi" id="ha_tok" placeholder="长期访问令牌"></div>
+  <div class="row">
+    <span class="hint">在 HA「个人资料 &rarr; 安全 &rarr; 长期访问令牌」生成</span>
+    <span class="spacer"></span>
+    <button class="pri" id="saveha">保存</button>
+  </div>
+</div>
+
+<div class="card" style="margin-top:12px">
+  <div class="ttl"><span>电价</span><span id="season">--</span></div>
+  <label class="chk"><input type="checkbox" id="extra"> 一户多人口（5 人及以上，各档基数每月 +100 kWh）</label>
+</div>
+
+<div class="card" style="margin-top:12px">
+  <div class="ttl"><span>系统</span><span id="uptime">--</span></div>
+  <div class="kv"><span>固件版本</span><b id="fw">--</b></div>
+  <div class="kv"><span>本地存储</span><b id="fs">--</b></div>
+  <div class="kv"><span>空闲内存</span><b id="heap">--</b></div>
+  <div class="kv"><span>HA 推送</span><b id="push">--</b></div>
+  <div class="kv"><span>PZEM 通信</span><b id="pzem">--</b></div>
+  <div class="row">
+    <span class="hint">清空后无法恢复</span>
+    <span class="spacer"></span>
+    <button class="danger" id="reset">清空历史数据</button>
+  </div>
+</div>
+
+<div class="foot">ESP32-C3 + PZEM-004T v3.0</div>
+<div id="toast"></div>
+
+<script>
+var $ = function(s){ return document.querySelector(s); };
+var FORM = {'Content-Type':'application/x-www-form-urlencoded'};
+
+function api(p, o){
+  return fetch(p, Object.assign({cache:'no-store'}, o || {})).then(function(r){
+    if(!r.ok) throw new Error(r.status);
+    return r.json();
+  });
+}
+function toast(m){
+  var t = $('#toast'); t.textContent = m; t.classList.add('show');
+  clearTimeout(t._t); t._t = setTimeout(function(){ t.classList.remove('show'); }, 1800);
+}
+function q(o){
+  var a = [];
+  for(var k in o){
+    if(o[k] !== undefined && o[k] !== null) a.push(k + '=' + encodeURIComponent(o[k]));
+  }
+  return a.join('&');
+}
+
+function loadWifi(){
+  api('/api/wifi').then(function(w){
+    $('#wstate').textContent = w.ap ? '配网模式' : ('已连 ' + (w.ssid || '—'));
+    $('#meta').textContent = w.ip + (w.rssi ? ' · ' + w.rssi + ' dBm' : '');
+    if(w.saved) $('#w_ssid').value = w.saved;
+    if(w.ap) $('#winfo').textContent = '当前是配网热点，填好 WiFi 后保存';
+  }).catch(function(){});
+}
+
+function loadHa(){
+  api('/api/ha').then(function(h){
+    if(h.host) $('#ha_host').value = h.host;
+    if(h.port) $('#ha_port').value = h.port;
+    $('#ha_tok').placeholder = h.hasToken ? '已配置，留空则保持不变' : '长期访问令牌，留空则不推送';
+    $('#hastate').textContent = h.hasToken ? ('已推送 ' + (h.ok || 0) + ' 次') : '未配置';
+  }).catch(function(){});
+}
+
+function loadSys(){
+  api('/api/config').then(function(c){
+    $('#fw').textContent = 'v' + (c.fw || '-');
+    $('#extra').checked = (c.extra || 0) > 0;
+    $('#fs').textContent = Math.round((c.fsUsed || 0) / 1024 * 10) / 10 + ' KB / '
+                         + Math.round((c.fsTotal || 0) / 1024) + ' KB';
+  }).catch(function(){});
+  api('/api/live').then(function(j){
+    $('#season').textContent = j.summer ? '夏季标准 · 5–10 月' : '非夏季标准 · 11–4 月';
+    $('#uptime').textContent = '运行 ' + Math.floor((j.up || 0) / 60) + ' 分钟';
+    $('#heap').textContent = Math.round((j.heap || 0) / 1024) + ' KB';
+    $('#push').textContent = (j.pok || 0) + ' 次' + (j.perr ? ' / 失败 ' + j.perr : '');
+    $('#pzem').textContent = j.ok ? ('正常 · ' + (j.n || 0) + ' 次') : '无数据';
+  }).catch(function(){});
+}
+
+$('#savewifi').addEventListener('click', function(){
+  var ssid = $('#w_ssid').value.trim();
+  if(!ssid) { toast('请填写 WiFi 名称'); return; }
+  toast('已保存，设备正在重启…');
+  fetch('/api/wifi', {method:'POST', headers:FORM, body:q({ssid:ssid, pass:$('#w_pass').value})})
+    .catch(function(){});
+  setTimeout(function(){ location.href = '/'; }, 2500);
+});
+
+$('#saveha').addEventListener('click', function(){
+  api('/api/ha', {
+    method:'POST', headers:FORM,
+    body: q({host:$('#ha_host').value.trim(), port:$('#ha_port').value.trim(), token:$('#ha_tok').value.trim()})
+  }).then(function(){
+    toast('已保存');
+    $('#ha_tok').value = '';
+    loadHa();
+  }).catch(function(){ toast('保存失败'); });
+});
+
+$('#extra').addEventListener('change', function(){
+  var v = this.checked ? 100 : 0;
+  api('/api/config', {method:'POST', headers:FORM, body:'extra=' + v})
+    .then(function(){ toast(v ? '已按一户多人口计算' : '已恢复普通阶梯基数'); })
+    .catch(function(){ toast('保存失败'); });
+});
+
+$('#reset').addEventListener('click', function(){
+  if(!confirm('确定清空设备上保存的全部历史数据？此操作不可恢复。')) return;
+  api('/api/reset', {method:'POST'})
+    .then(function(){ toast('已清空'); })
+    .catch(function(){ toast('操作失败'); });
+});
+
+loadWifi(); loadHa(); loadSys();
+</script>
+</body>
+</html>

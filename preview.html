@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0e13">
+<title>电量计</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0b0e13;--card:#151a22;--card2:#1c2330;--line:#232c38;
+  --txt:#e7edf5;--dim:#8a94a6;--acc:#f5a524;--ok:#34d399;--bad:#f87171;--blue:#60a5fa;
+}
+html,body{background:var(--bg);color:var(--txt)}
+body{font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  padding:16px;max-width:1080px;margin:0 auto;-webkit-font-smoothing:antialiased}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:500}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(52,211,153,.14);transition:.3s}
+.dot.off{background:var(--bad);box-shadow:0 0 0 3px rgba(248,113,113,.14)}
+.meta{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
+.hright{display:flex;align-items:center;gap:12px}
+.gear{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;
+  border-radius:9px;border:1px solid var(--line);background:var(--card2);color:var(--dim);transition:.15s}
+.gear:hover{color:var(--acc);border-color:#33404f}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.hero{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+.pwrap{display:flex;align-items:baseline;gap:6px}
+.pnum{font-size:46px;font-weight:500;line-height:1;letter-spacing:-1.5px;font-variant-numeric:tabular-nums}
+.punit{font-size:15px;color:var(--dim)}
+.psub{font-size:12px;color:var(--dim);margin-top:8px}
+.side{display:flex;gap:22px}
+.side .k{font-size:11px;color:var(--dim);letter-spacing:.3px}
+.side .v{font-size:19px;font-variant-numeric:tabular-nums;margin-top:2px}
+#spark{width:100%;height:56px;display:block;margin-top:6px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:10px;margin-bottom:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.tile .k{font-size:11.5px;color:var(--dim)}
+.tile .v{font-size:20px;font-variant-numeric:tabular-nums;margin-top:3px;font-weight:400}
+.tile .u{font-size:11px;color:var(--dim);margin-left:2px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.tab{background:var(--card2);border:1px solid var(--line);color:var(--dim);font-size:12px;
+  padding:5px 11px;border-radius:999px;cursor:pointer;transition:.15s;font-family:inherit}
+.tab:hover{border-color:#33404f;color:var(--txt)}
+.tab.on{background:var(--acc);border-color:var(--acc);color:#1a1206;font-weight:500}
+.chartbox{position:relative}
+#chart{display:block;width:100%;height:240px}
+.sum{display:flex;gap:18px;margin-top:10px;font-size:12px;color:var(--dim);flex-wrap:wrap}
+.sum b{color:var(--txt);font-weight:500;font-variant-numeric:tabular-nums}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+label{font-size:12px;color:var(--dim)}
+input[type=number]{background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:9px;
+  padding:7px 10px;width:96px;font-family:inherit;font-size:13px;font-variant-numeric:tabular-nums;outline:none}
+input[type=number]:focus{border-color:var(--acc)}
+button{font-family:inherit;font-size:12.5px;padding:7px 14px;border-radius:9px;cursor:pointer;
+  border:1px solid var(--line);background:var(--card2);color:var(--txt);transition:.15s}
+button:hover{border-color:#33404f}
+button.pri{background:var(--acc);border-color:var(--acc);color:#1a1206;font-weight:500}
+button.danger{color:var(--bad)}
+.spacer{flex:1}
+.foot{color:var(--dim);font-size:11.5px;text-align:center;margin:16px 0 6px;line-height:1.7}
+a{color:var(--blue);text-decoration:none}
+.ttl{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--dim);margin-bottom:10px}
+.tiers{display:flex;gap:5px;margin-bottom:9px}
+.tseg{flex:1;min-width:0;background:var(--card2);border:1px solid var(--line);border-radius:9px;
+  padding:9px 6px;text-align:center;font-size:11.5px;color:var(--dim);overflow:hidden;white-space:nowrap;transition:.2s}
+.tseg b{display:block;font-size:12.5px;font-weight:500;margin-bottom:3px;color:var(--txt)}
+.tseg.on{background:rgba(245,165,36,.13);border-color:var(--acc)}
+.tseg.on b{color:var(--acc)}
+.chk{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--dim);cursor:pointer;user-select:none}
+.chk input{accent-color:var(--acc);width:15px;height:15px;cursor:pointer}
+.frow{display:flex;align-items:center;gap:10px;margin-top:9px}
+.frow label{flex:0 0 76px;font-size:12px;color:var(--dim)}
+.fi{flex:1;min-width:0;background:var(--card2);border:1px solid var(--line);color:var(--txt);
+  border-radius:9px;padding:8px 10px;font-family:inherit;font-size:12.5px;outline:none;transition:.15s}
+.fi:focus{border-color:var(--acc)}
+.fi::placeholder{color:#5a6474}
+.banner{background:rgba(245,165,36,.11);border:1px solid rgba(245,165,36,.35);border-radius:12px;
+  padding:11px 14px;font-size:12.5px;line-height:1.7;margin-bottom:12px;display:none}
+.banner.show{display:block}
+.banner b{color:var(--acc);font-weight:500}
+.row b{font-weight:500;color:var(--txt);font-variant-numeric:tabular-nums}
+#toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);background:#222c3a;color:var(--txt);
+  font-size:13px;padding:9px 18px;border-radius:10px;border:1px solid var(--line);opacity:0;pointer-events:none;transition:.25s}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+@media(max-width:560px){
+  .pnum{font-size:38px}.hero{gap:10px}.side{gap:16px}.side .v{font-size:16px}
+  body{padding:12px}
+}
+</style>
+</head>
+<body>
+<script>
+(function(){
+  var RANGES = {
+    '1h':[3600,60,'W'], '6h':[21600,60,'W'], '24h':[86400,120,'W'],
+    '48h':[172800,300,'W'], '7d':[604800,3600,'kWh'],
+    '30d':[2592000,10800,'kWh'], '60d':[5184000,21600,'kWh'], '1y':[31536000,86400,'kWh']
+  };
+  var E0 = 1283405;
+  var APMODE = location.hash === '#ap';
+  function now(){ return Math.floor(Date.now()/1000); }
+  function pwr(ts){
+    var h = (ts % 86400) / 3600;
+    var shape = 260 + 620*Math.exp(-Math.pow((h-19.2)/2.6,2)) + 380*Math.exp(-Math.pow((h-8.0)/2.2,2)) + 90;
+    var wob = 120*Math.sin(ts/53) + 70*Math.sin(ts/11.7);
+    return Math.max(0, shape + wob);
+  }
+  function live(){
+    var t = now();
+    var p = pwr(t) + Math.random()*30;
+    var ewh = E0 + (t % 86400) * 0.42;
+    var mkwh = 168.4 + (t % 3600) * 0.00012;
+    return {
+      v: 232.4 + Math.sin(t/30)*1.8 + Math.random()*0.4,
+      a: p/232, p: p, pf: 0.97 + Math.random()*0.02,
+      f: 50 + Math.random()*0.06, e: ewh/1000,
+      today: (t % 86400) * 0.42 / 1000,
+      cost: (t % 86400) * 0.42 / 1000 * 0.5889,
+      mkwh: mkwh, mcost: mkwh * 0.5889,
+      tier: mkwh <= 260 ? 1 : (mkwh <= 600 ? 2 : 3),
+      t1: 260, t2: 600, summer: 1, rate: 0.5889, extra: 0,
+      pmax: 1984, ok: true, alarm: false,
+      rssi: -58, up: 86420, heap: 121344,
+      n: 43210, err: 0, ip: '192.168.1.86', fs: 78, pok: 43210, perr: 0, mode: 0,
+      ap: APMODE ? 1 : 0, ssid: APMODE ? 'PZEM-C3-Setup' : 'MyHome'
+    };
+  }
+  function hist(r){
+    var cfg = RANGES[r] || RANGES['24h'];
+    var span = cfg[0], step = cfg[1], u = cfg[2];
+    var t1 = now(); var t0 = Math.floor((t1-span)/step)*step;
+    var n = Math.floor((t1-t0)/step)+1; if(n>720) n=720;
+    var v = [];
+    for(var i=0;i<n;i++){
+      var ts = t0 + i*step;
+      if(u==='W') v.push(Math.round(pwr(ts)*10)/10);
+      else v.push(Math.round(pwr(ts)*step/3600/1000*100)/100);
+    }
+    return {r:r, u:u, step:step, t0:t0, v:v};
+  }
+  window.fetch = function(url){
+    var body;
+    var u = String(url);
+    if(u.indexOf('/api/history') === 0){
+      body = hist((u.split('r=')[1] || '24h'));
+    } else if(u.indexOf('/api/config') === 0){
+      body = {ok:1, fw:'1.2.2', dev:'pzem-c3', addr:1, extra:0, summer:1, t1:260, t2:600,
+              fsUsed:79872, fsTotal:1048576};
+    } else if(u.indexOf('/api/wifi') === 0){
+      body = {ap:APMODE?1:0, ssid:APMODE?'PZEM-C3-Setup':'MyHome',
+              saved:'MyHome', ip:APMODE?'192.168.4.1':'192.168.1.86',
+              rssi:APMODE?0:-58, host:'pzem-c3'};
+    } else if(u.indexOf('/api/ha') === 0){
+      body = {host:'192.168.1.10', port:8123, entity:'sensor.pzem_c3',
+              hasToken:1, mode:0, ok:43210, err:0};
+    } else {
+      body = live();
+    }
+    return new Promise(function(res){
+      setTimeout(function(){ res({ok:true, json:function(){ return body; }}); }, 30);
+    });
+  };
+  window.confirm = function(){ return true; };
+})();
+</script>
+<header>
+  <div class="brand"><span class="dot" id="dot"></span><span id="title">电量计</span></div>
+  <div class="hright">
+    <span class="meta" id="meta">连接中…</span>
+    <a class="gear" href="/setup" title="设置" aria-label="设置"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></a>
+  </div>
+</header>
+
+<div class="banner" id="apbanner">
+  <b>配网模式</b> —— 设备还没有连上路由器。用手机连 WiFi
+  <b id="apssid">PZEM-C3-Setup</b>（密码 <b>pzem12345</b>），
+  然后点右上角的齿轮进入<b>设置</b>，填好家里 WiFi 保存即可。
+</div>
+
+<div class="card" style="margin-bottom:12px">
+  <div class="hero">
+    <div>
+      <div class="pwrap"><span class="pnum" id="p">--</span><span class="punit">W</span></div>
+      <div class="psub"><span id="state">连接中…</span></div>
+    </div>
+    <div class="side">
+      <div><div class="k">今日用电</div><div class="v"><span id="today">--</span><span class="u" style="font-size:11px;color:var(--dim)"> kWh</span></div></div>
+      <div><div class="k">今日电费</div><div class="v">¥ <span id="cost">--</span></div></div>
+    </div>
+  </div>
+  <canvas id="spark"></canvas>
+</div>
+
+<div class="tiles">
+  <div class="tile"><div class="k">电压</div><div class="v"><span id="v">--</span><span class="u">V</span></div></div>
+  <div class="tile"><div class="k">电流</div><div class="v"><span id="a">--</span><span class="u">A</span></div></div>
+  <div class="tile"><div class="k">功率因数</div><div class="v" id="pf">--</div></div>
+  <div class="tile"><div class="k">电网频率</div><div class="v"><span id="f">--</span><span class="u">Hz</span></div></div>
+  <div class="tile"><div class="k">累计电量</div><div class="v"><span id="e">--</span><span class="u">kWh</span></div></div>
+  <div class="tile"><div class="k">本月用电</div><div class="v"><span id="mkwh">--</span><span class="u">kWh</span></div></div>
+  <div class="tile"><div class="k">本月电费</div><div class="v">¥<span id="mcost">--</span></div></div>
+  <div class="tile"><div class="k">今日峰值</div><div class="v"><span id="pmax">--</span><span class="u">W</span></div></div>
+</div>
+
+<div class="card">
+  <div class="tabs">
+    <button class="tab" data-r="1h">1 小时</button>
+    <button class="tab on" data-r="24h">24 小时</button>
+    <button class="tab" data-r="48h">48 小时</button>
+    <button class="tab" data-r="7d">7 天</button>
+    <button class="tab" data-r="30d">30 天</button>
+    <button class="tab" data-r="60d">60 天</button>
+    <button class="tab" data-r="1y">1 年</button>
+  </div>
+  <div class="chartbox"><canvas id="chart"></canvas></div>
+  <div class="sum">
+    <span>峰值 <b id="smax">--</b></span>
+    <span>平均 <b id="savg">--</b></span>
+    <span>合计 <b id="ssum">--</b></span>
+    <span id="sunit"></span>
+  </div>
+</div>
+
+<div class="card" style="margin-top:12px">
+  <div class="ttl">
+    <span>电价 · 广东居民阶梯（一户一表）</span>
+    <span id="season">--</span>
+  </div>
+  <div class="tiers">
+    <div class="tseg" id="seg1"><b>第一档</b><span id="segL1">0–260</span></div>
+    <div class="tseg" id="seg2"><b>第二档</b><span id="segL2">261–600</span></div>
+    <div class="tseg" id="seg3"><b>第三档</b><span id="segL3">601 以上</span></div>
+  </div>
+  <div class="row" style="margin-top:0;padding-top:0;border:0">
+    <span>当前单价 ¥<b id="rate">--</b> /kWh</span>
+    <span class="spacer"></span>
+    <span id="gap">--</span>
+  </div>
+  <div class="row">
+    <span style="font-size:12px;color:var(--dim)">计费参数在设置里调整</span>
+    <span class="spacer"></span>
+    <a href="/api/export?r=1h" style="font-size:12px">导出 CSV</a>
+    <a href="/setup" style="font-size:12px">设置</a>
+  </div>
+</div>
+
+<div class="foot">
+  ESP32-C3 + PZEM-004T v3.0 · 数据保存在设备本地<br>
+  <span id="fw"></span>
+</div>
+<div id="toast"></div>
+
+<script>
+var $ = function(s){ return document.querySelector(s); };
+var S = { range:'24h', hist:null, live:null, spark:[], timer:null, lastP:null, fw:'' };
+
+function fmt(v, d){
+  if(v === null || v === undefined || isNaN(v)) return '--';
+  return Number(v).toFixed(d === undefined ? 1 : d);
+}
+function pad2(n){ return n < 10 ? '0' + n : '' + n; }
+function toast(msg){
+  var t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._t); t._t = setTimeout(function(){ t.classList.remove('show'); }, 1800);
+}
+function api(path, opt){
+  return fetch(path, Object.assign({cache:'no-store'}, opt || {})).then(function(r){
+    if(!r.ok) throw new Error(r.status);
+    return r.json();
+  });
+}
+
+function setOnline(ok){
+  $('#dot').classList.toggle('off', !ok);
+  if(!ok) $('#state').textContent = '设备无响应';
+}
+
+function renderLive(j){
+  S.live = j;
+  $('#p').textContent     = fmt(j.p, 0);
+  $('#v').textContent     = fmt(j.v, 1);
+  $('#a').textContent     = fmt(j.a, 2);
+  $('#pf').textContent    = fmt(j.pf, 2);
+  $('#f').textContent     = fmt(j.f, 1);
+  $('#e').textContent     = fmt(j.e, 2);
+  $('#pmax').textContent  = fmt(j.pmax, 0);
+  $('#today').textContent = fmt(j.today, 2);
+  $('#cost').textContent  = fmt(j.cost, 2);
+  $('#mkwh').textContent  = fmt(j.mkwh, 1);
+  $('#mcost').textContent = fmt(j.mcost, 2);
+  $('#rate').textContent  = fmt(j.rate, 4);
+  renderTier(j);
+  $('#meta').textContent  = (j.ip || '-') + ' · ' + Math.abs(j.rssi) + 'dBm';
+
+  var s;
+  if(j.alarm) s = '⚠ 报警：功率或电压超限';
+  else if(!j.ok) s = '正在读取电表…';
+  else if(j.n === 0) s = '串口无数据，请检查接线 / 从站地址';
+  else s = '实时采集中 · 设备已成功读取 ' + j.n + ' 次' + (j.err ? '（失败 ' + j.err + '）' : '');
+  $('#state').textContent = s;
+
+  $('#fw').textContent = '固件 v' + (S.fw || '-') + ' · 推送成功 ' + (j.pok || 0) + ' 次' + (j.perr ? ' / 失败 ' + j.perr : '');
+
+  S.spark.push(j.p || 0);
+  if(S.spark.length > 120) S.spark.shift();
+  drawSpark();
+  if(S.hist) drawChart();
+}
+
+function renderTier(j){
+  var t1 = j.t1 || 0, t2 = j.t2 || 0, k = j.mkwh || 0;
+  $('#season').textContent = j.summer ? '夏季标准 · 5–10 月' : '非夏季标准 · 11–4 月';
+  $('#segL1').textContent = '0–' + Math.round(t1);
+  $('#segL2').textContent = Math.round(t1) + '–' + Math.round(t2);
+  $('#segL3').textContent = Math.round(t2) + ' 以上';
+  for(var i = 1; i <= 3; i++){
+    $('#seg' + i).classList.toggle('on', j.tier === i);
+  }
+  var gap;
+  if(j.tier === 1)      gap = '距第二档还差 ' + fmt(Math.max(t1 - k, 0), 1) + ' kWh';
+  else if(j.tier === 2) gap = '距第三档还差 ' + fmt(Math.max(t2 - k, 0), 1) + ' kWh';
+  else                  gap = '已在第三档';
+  $('#gap').textContent = gap;
+}
+
+function drawSpark(){
+  var cv = $('#spark');
+  if(!cv) return;
+  var dpr = window.devicePixelRatio || 1;
+  var w = cv.clientWidth || 300, h = 56;
+  cv.width = w * dpr; cv.height = h * dpr;
+  var g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  var d = S.spark;
+  if(d.length < 2) return;
+  var mn = Math.min.apply(null, d), mx = Math.max.apply(null, d);
+  var lo = Math.max(0, mn - Math.max((mx - mn) * 0.7, 4));
+  var span = Math.max(mx - lo, 8);
+  function ypos(v){ return h - 3 - ((v - lo) / span) * (h - 9); }
+  var dx = w / (d.length - 1);
+  g.beginPath();
+  for(var i = 0; i < d.length; i++){
+    var x = i * dx;
+    if(i === 0) g.moveTo(x, ypos(d[i])); else g.lineTo(x, ypos(d[i]));
+  }
+  g.lineTo(w, h); g.lineTo(0, h); g.closePath();
+  var grad = g.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, 'rgba(245,165,36,.28)');
+  grad.addColorStop(1, 'rgba(245,165,36,0)');
+  g.fillStyle = grad; g.fill();
+  g.beginPath();
+  for(var k = 0; k < d.length; k++){
+    var x2 = k * dx;
+    if(k === 0) g.moveTo(x2, ypos(d[k])); else g.lineTo(x2, ypos(d[k]));
+  }
+  g.strokeStyle = '#f5a524'; g.lineWidth = 1.6; g.lineJoin = 'round'; g.stroke();
+}
+
+function labelFor(t, step, span, compact){
+  var d = new Date(t * 1000);
+  var md = (d.getMonth() + 1) + '/' + d.getDate();
+  if(step >= 86400) return md;
+  if(span >= 259200) return md;
+  // 24h/48h：宽屏给 "12/6 02:00" 更清楚，窄屏退回 HH:MM 免得刻度互相压住
+  if(span >= 86400) return compact ? (pad2(d.getHours()) + ':' + pad2(d.getMinutes()))
+                                   : (md + ' ' + pad2(d.getHours()) + ':00');
+  if(step >= 3600) return pad2(d.getHours()) + ':00';
+  return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
+
+function drawChart(){
+  var cv = $('#chart');
+  if(!cv) return;
+  var box = cv.parentElement;
+  var dpr = window.devicePixelRatio || 1;
+  var w = box.clientWidth || 320, h = 240;
+  cv.width = w * dpr; cv.height = h * dpr;
+  cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  var g = cv.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+
+  var d = S.hist;
+  if(!d || !d.v || !d.v.length){
+    g.fillStyle = '#8a94a6';
+    g.font = '13px sans-serif';
+    g.textAlign = 'center';
+    g.fillText('暂无数据，设备运行几分钟后会自动累积', w / 2, h / 2);
+    $('#smax').textContent = $('#savg').textContent = $('#ssum').textContent = '--';
+    $('#sunit').textContent = '';
+    return;
+  }
+
+  var v = d.v, n = v.length;
+  var isPower = (d.u === 'W');
+  var padL = 48, padR = 12, padT = 14, padB = 26;
+  var iw = w - padL - padR, ih = h - padT - padB;
+
+  var mx = 0, sum = 0, cnt = 0;
+  for(var i = 0; i < n; i++){
+    if(v[i] > mx) mx = v[i];
+    if(v[i] > 0){ sum += v[i]; cnt++; }
+  }
+  if(isPower && S.live && S.live.p > mx) mx = S.live.p;
+  if(mx <= 0) mx = isPower ? 100 : 0.1;
+  var top = mx * 1.18;
+
+  g.strokeStyle = '#1f2833';
+  g.lineWidth = 1;
+  g.font = '10.5px -apple-system,sans-serif';
+  g.textAlign = 'right';
+  g.textBaseline = 'middle';
+  for(var r = 0; r <= 4; r++){
+    var yy = padT + (ih / 4) * r;
+    g.beginPath(); g.moveTo(padL, yy); g.lineTo(padL + iw, yy); g.stroke();
+    var val = top * (1 - r / 4);
+    g.fillStyle = '#6b7686';
+    g.fillText(isPower ? Math.round(val) : val.toFixed(2), padL - 8, yy);
+  }
+
+  g.textBaseline = 'top';
+  var spanSec = d.step * Math.max(n, 1);
+  // 数据点不足 2 个时（刚清空历史 / 新装设备），按"请求的时间窗口"铺刻度。
+  // 否则 idx 恒为 0，所有刻度会挤在同一时刻，看着像坏了。
+  var sparse  = n < 2;
+  var RSPAN   = {'1h':3600,'6h':21600,'24h':86400,'48h':172800,
+                 '7d':604800,'30d':2592000,'60d':5184000,'1y':31536000};
+  var win     = RSPAN[d.r] || spanSec;
+  // 用"请求窗口"兜底下限，否则 n=719 时 span=86280 会刚好掉到 24h 以下，
+  // 文案格式随数据量抖动（短/长格式来回跳）
+  var labSpan = sparse ? win : Math.max(spanSec, win);
+  var compact = iw < 430;
+  // 24h/48h 宽屏是 "12/6 02:00" 这种长格式
+  var longLab = (!compact && labSpan >= 86400 && labSpan < 259200);
+  // 按文案估算宽度算能放几个，避免阈值式判断（差几像素就从 5 个跳成 3 个）
+  var labW    = (compact && !longLab) ? 34 : 58;
+  var cap     = Math.floor(iw / (labW + 12)) + 1;
+  var ticks   = Math.max(2, Math.min(longLab ? 4 : 5, cap));
+  var nPts    = sparse ? ticks : n;
+  var dt      = sparse ? win / (ticks - 1) : d.step;
+  var tBase   = sparse ? (d.t0 + d.step - win) : d.t0;
+  for(var t2 = 0; t2 < ticks; t2++){
+    var idx = Math.round((nPts - 1) * t2 / (ticks - 1));
+    var xx = padL + iw * (nPts <= 1 ? 0.5 : idx / (nPts - 1));
+    g.fillStyle = '#6b7686';
+    if(t2 === 0){ g.textAlign = 'left'; xx = padL; }
+    else if(t2 === ticks - 1){ g.textAlign = 'right'; xx = padL + iw; }
+    else { g.textAlign = 'center'; }
+    g.fillText(labelFor(tBase + dt * idx, dt, labSpan, compact), xx, padT + ih + 7);
+  }
+  g.textAlign = 'center';
+
+  if(isPower){
+    var pts = [];
+    for(var j = 0; j < n; j++){
+      var px = padL + (n <= 1 ? iw / 2 : iw * j / (n - 1));
+      var py = padT + ih - (v[j] / top) * ih;
+      pts.push([px, py]);
+    }
+    g.beginPath();
+    g.moveTo(pts[0][0], padT + ih);
+    for(var a = 0; a < pts.length; a++) g.lineTo(pts[a][0], pts[a][1]);
+    g.lineTo(pts[pts.length - 1][0], padT + ih);
+    g.closePath();
+    var gr = g.createLinearGradient(0, padT, 0, padT + ih);
+    gr.addColorStop(0, 'rgba(245,165,36,.30)');
+    gr.addColorStop(1, 'rgba(245,165,36,0)');
+    g.fillStyle = gr; g.fill();
+
+    g.beginPath();
+    for(var b = 0; b < pts.length; b++){
+      if(b === 0) g.moveTo(pts[b][0], pts[b][1]); else g.lineTo(pts[b][0], pts[b][1]);
+    }
+    g.strokeStyle = '#f5a524'; g.lineWidth = 1.8; g.lineJoin = 'round'; g.stroke();
+  } else {
+    var bw = Math.max(1.2, iw / n * 0.66);
+    for(var m = 0; m < n; m++){
+      var bx = padL + (n <= 1 ? iw / 2 : iw * m / (n - 1)) - bw / 2;
+      var bh = (v[m] / top) * ih;
+      if(bh < 0.6) continue;
+      g.fillStyle = '#60a5fa';
+      g.fillRect(bx, padT + ih - bh, bw, bh);
+    }
+  }
+
+  var tot = 0, posN = 0;
+  for(var q = 0; q < n; q++){ tot += v[q]; if(v[q] > 0) posN++; }
+  $('#smax').textContent = isPower ? Math.round(mx) + ' W' : mx.toFixed(2) + ' kWh';
+  $('#savg').textContent = isPower ? Math.round(sum / Math.max(cnt, 1)) + ' W'
+                                   : (tot / Math.max(posN, 1)).toFixed(3) + ' kWh';
+  if(isPower){
+    $('#ssum').textContent = (tot * d.step / 3600 / 1000).toFixed(2) + ' kWh';
+    $('#sunit').textContent = '按功率积分估算';
+  } else {
+    $('#ssum').textContent = tot.toFixed(2) + ' kWh';
+    $('#sunit').textContent = '按 ' + (d.step >= 86400 ? '天' : (d.step >= 3600 ? Math.round(d.step / 3600) + ' 小时' : Math.round(d.step / 60) + ' 分钟')) + '聚合';
+  }
+}
+
+function loadHist(){
+  return api('/api/history?r=' + S.range).then(function(j){
+    S.hist = j;
+    drawChart();
+  }).catch(function(){ S.hist = null; drawChart(); });
+}
+
+function loadConfig(){
+  return api('/api/config').then(function(j){
+    S.fw = j.fw || '';
+  }).catch(function(){});
+}
+
+function loadNet(){
+  api('/api/wifi').then(function(w){
+    if (w.ap) {
+      $('#apbanner').classList.add('show');
+      $('#apssid').textContent = w.ssid;
+    } else {
+      $('#apbanner').classList.remove('show');
+    }
+  }).catch(function(){});
+}
+
+function poll(){
+  api('/api/live').then(function(j){
+    setOnline(true);
+    renderLive(j);
+  }).catch(function(){ setOnline(false); });
+}
+
+document.querySelectorAll('.tab').forEach(function(b){
+  b.addEventListener('click', function(){
+    document.querySelectorAll('.tab').forEach(function(x){ x.classList.remove('on'); });
+    b.classList.add('on');
+    S.range = b.getAttribute('data-r');
+    loadHist();
+  });
+});
+
+window.addEventListener('resize', function(){
+  drawSpark();
+  if(S.hist) drawChart();
+});
+
+loadConfig();
+loadNet();
+poll();
+loadHist();
+S.timer = setInterval(poll, 1000);
+setInterval(function(){ if(S.hist) loadHist(); }, 60000);
+
+document.addEventListener('visibilitychange', function(){
+  if(document.hidden){
+    clearInterval(S.timer); S.timer = null;
+  } else if(!S.timer){
+    poll(); S.timer = setInterval(poll, 1000);
+  }
+});
+</script>
+</body>
+</html>
