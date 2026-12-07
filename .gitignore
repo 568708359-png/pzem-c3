@@ -18,3 +18,8 @@ Thumbs.db
 _c*.js
 _*.png
 __pycache__/
+
+# 编辑过程中的备份文件
+*.bak
+*.bak.*
+*.orig

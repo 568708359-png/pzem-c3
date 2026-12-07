@@ -87,6 +87,9 @@ uint32_t monthKey     = 0;                // 年*12+月
 uint32_t monthStartWh = 0;
 uint32_t hourKey      = 0;
 uint32_t hourStartWh  = 0;
+// 累计运行秒数：按增量累加，不受 millis() 49.7 天回绕影响（见 loop）
+uint32_t upSec        = 0;
+uint32_t upMarkMs     = 0;
 bool     bucketsReady = false;
 
 uint32_t accN = 0;
@@ -161,6 +164,20 @@ void flushPending() {
   for (uint8_t i = 0; i < pendN; i++) appendRec(F_1M, sizeof(Rec1m), CAP_1M, &pend[i]);
   pendN = 0;
   lastFlushMs = millis();
+  saveHourState();
+}
+
+// 把当前小时的累计状态落到 NVS。跟 flushPending 一起走（每 5 分钟或攒满 64 条），
+// 既保证重启后当前小时的统计能接着算，又不至于把 flash 写穿。
+void saveHourState() {
+  prefs.putUInt("hourKey", hourKey);
+  prefs.putUInt("hourWh", hourStartWh);
+  prefs.putUInt("hN", hAccN);
+  prefs.putFloat("hV", (float)hAccV);
+  prefs.putFloat("hP", (float)hAccP);
+  prefs.putUShort("hMx", hMaxP);
+  prefs.end();                    // 立即 commit，掉电也不丢
+  prefs.begin("pzem", false);
 }
 
 // ================== 分钟 / 小时 / 天 结算 ==================
@@ -203,7 +220,7 @@ void rollHour() {
 
 void rollDay() {
   Rec1d d;
-  d.ts   = dayKey * 86400UL;
+  d.ts   = dayKey * 86400UL - (uint32_t)TZ_OFFSET_SEC;   // 该「本地日」00:00 对应的 epoch
   d.wh   = curWh > dayStartWh ? (curWh - dayStartWh) : 0;
   d.mx   = dMaxP;
   d.vmin = dMinV;
@@ -218,7 +235,10 @@ void rollDay() {
 }
 
 void tickBuckets(uint32_t now) {
-  uint32_t dk = now / 86400UL;
+  // 日桶按本地区时切分。原先用 now/86400（UTC 天数），会在 UTC 0 点即北京 08:00
+  // 才换日，导致「今日用电」统计窗口整体偏移 8 小时（v1.2.3 修复）。
+  // 小时桶仍用 UTC：偏移正好是 8 整小时，UTC 整点 == 本地整点，二者等价。
+  uint32_t dk = (uint32_t)((uint64_t)(now + (uint32_t)TZ_OFFSET_SEC) / 86400ULL);
   uint32_t hk = now / 3600UL;
   time_t tt = now;
   struct tm tmv;
@@ -227,17 +247,35 @@ void tickBuckets(uint32_t now) {
 
   if (!bucketsReady) {
     bucketsReady = true;
-    hourKey = hk; hourStartWh = curWh;
+    // 同一小时内重启：沿用 NVS 里的起点与累加器，当前小时的 wh / 均值 / 峰值都不归零
+    if (hourKey != hk || hourStartWh > curWh) {
+      hourKey = hk; hourStartWh = curWh;
+      hAccN = 0; hAccV = hAccP = 0; hMaxP = 0;
+    }
     if (monthKey != mk || monthStartWh > curWh) {
       monthKey = mk; monthStartWh = curWh;
       prefs.putUInt("monKey", monthKey);
       prefs.putUInt("monWh", monthStartWh);
     }
     if (dayKey != dk || dayStartWh > curWh) {
+      // 跨日之后才启动：NVS 里还留着昨日 00:00 的读数，把这段用量补记成一条日记录。
+      // 否则「0 点到重启」之间（PZEM 一直带电在计量）的用电会被新起点直接吞掉。
+      if (dayKey >= 20000UL && dayKey != dk && dayStartWh > 0 && curWh > dayStartWh) {
+        Rec1d d;
+        d.ts   = dayKey * 86400UL - (uint32_t)TZ_OFFSET_SEC;
+        d.wh   = curWh - dayStartWh;
+        d.mx   = dMaxP;      // 重启后这些极值为 0，只有 wh 有意义
+        d.vmin = dMinV;
+        d.vmax = dMaxV;
+        d.r    = 0;
+        appendRec(F_1D, sizeof(Rec1d), CAP_1D, &d);
+        Serial.println(F("[PZEM] 补记跨日重启前的日用量"));
+      }
       dayKey = dk; dayStartWh = curWh;
       prefs.putUInt("dayKey", dayKey);
       prefs.putUInt("dayWh", dayStartWh);
     }
+    saveHourState();      // 首启就把小时起点落盘，避免启动后 5 分钟内再重启又丢一次
     return;
   }
 
@@ -245,6 +283,8 @@ void tickBuckets(uint32_t now) {
     rollHour();
     hourKey = hk;
     hourStartWh = curWh;
+    hAccN = 0; hAccV = hAccP = 0; hMaxP = 0;
+    saveHourState();     // 跨小时立即落盘，别等 5 分钟 flush —— 否则这期间重启会丢起点
   }
   if (dk != dayKey) {
     rollDay();
@@ -341,7 +381,9 @@ void handleHistory() {
   if      (r == "1h")  { span = 3600;     step = 60;     src = 0; }
   else if (r == "6h")  { span = 21600;    step = 60;     src = 0; }
   else if (r == "24h") { span = 86400;    step = 120;    src = 0; }
-  else if (r == "48h") { span = 172800;   step = 300;    src = 0; }
+  // CAP_1M 名义 2880 条 = 48h，但「当前这一分钟」还没落盘，实际只覆盖 47h59m。
+  // 取 47.5h 留出余量，否则最早那一格永远是空的。
+  else if (r == "48h") { span = 171000;   step = 300;    src = 0; }
   else if (r == "7d")  { span = 604800;   step = 3600;   src = 1; }
   else if (r == "30d") { span = 2592000;  step = 10800;  src = 1; }
   else if (r == "60d") { span = 5184000;  step = 21600;  src = 1; }
@@ -349,7 +391,12 @@ void handleHistory() {
 
   uint32_t now = (uint32_t)time(nullptr);
   uint32_t t0 = now > span ? now - span : 0;
-  t0 -= t0 % step;
+  // 日桶的 ts 按本地零点写入（见 rollDay），对齐基准也必须跟本地时区走。
+  // 若这里仍按 UTC 取整，ts-t0 就不再是 step 的整数倍：
+  // 每天整体错 8 小时，且相邻两天会挤进同一槽位被累加。
+  // step 为 60/120/300/3600 时无需偏移（28800 能被它们整除，UTC 整点即本地整点）。
+  uint32_t align = (step >= 86400) ? (uint32_t)TZ_OFFSET_SEC : 0;
+  t0 -= (t0 + align) % step;
   uint32_t slots = (now - t0) / step + 1;
   if (slots > MAXB) slots = MAXB;
 
@@ -489,7 +536,7 @@ void handleLive() {
   d["ok"]    = pz.valid;
   d["alarm"] = pz.alarm;
   d["rssi"]  = WiFi.RSSI();
-  d["up"]    = millis() / 1000;
+  d["up"]    = upSec;
   d["heap"]  = ESP.getFreeHeap();
   d["n"]     = pz.ok;
   d["err"]   = pz.err;
@@ -898,6 +945,13 @@ void setup() {
   dayStartWh   = prefs.getUInt("dayWh", 0);
   monthKey     = prefs.getUInt("monKey", 0);
   monthStartWh = prefs.getUInt("monWh", 0);
+  // 当前小时的累计状态：同一小时内重启可以直接接着算
+  hourKey      = prefs.getUInt("hourKey", 0);
+  hourStartWh  = prefs.getUInt("hourWh", 0);
+  hAccN        = prefs.getUInt("hN", 0);
+  hAccV        = prefs.getFloat("hV", 0);
+  hAccP        = prefs.getFloat("hP", 0);
+  hMaxP        = prefs.getUShort("hMx", 0);
 
   ensureFile(F_1M, M_1M);
   ensureFile(F_1H, M_1H);
@@ -946,6 +1000,15 @@ void setup() {
 
 void loop() {
   uint32_t ms = millis();
+
+  // 累计 uptime：只看「本帧 - 上次累加点」的增量，uint32 减法在 millis() 回绕时仍正确
+  {
+    uint32_t dt = ms - upMarkMs;
+    if (dt >= 1000) {
+      upSec    += dt / 1000;
+      upMarkMs += (dt / 1000) * 1000;
+    }
+  }
 
   if (ms - lastSampleMs >= SAMPLE_MS) {
     lastSampleMs = ms;
