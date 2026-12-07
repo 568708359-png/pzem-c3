@@ -280,10 +280,9 @@ void tickBuckets(uint32_t now) {
   }
 
   if (hk != hourKey) {
-    rollHour();
+    rollHour();          // 内部已把 hAccN / hAccV / hAccP / hMaxP 复位
     hourKey = hk;
     hourStartWh = curWh;
-    hAccN = 0; hAccV = hAccP = 0; hMaxP = 0;
     saveHourState();     // 跨小时立即落盘，别等 5 分钟 flush —— 否则这期间重启会丢起点
   }
   if (dk != dayKey) {
